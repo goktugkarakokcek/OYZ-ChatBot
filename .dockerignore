@@ -1,0 +1,22 @@
+# Python önbellek ve derlenmiş dosyalar
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Sanal ortam klasörleri
+.venv/
+venv/
+env/
+
+# Git ve IDE ayarları
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# Yerel önbellek, log ve işletim sistemi dosyaları
+hf_cache/
+.cache/
+*.log
+.DS_Store
+Thumbs.db

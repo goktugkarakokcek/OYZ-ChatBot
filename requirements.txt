@@ -1,0 +1,7 @@
+# PyTorch CPU-only sürümü Dockerfile içinde --index-url ile kurulur
+torch
+streamlit>=1.40.0
+transformers>=4.46.0,<5.0.0
+accelerate>=0.34.0
+SpeechRecognition>=3.10.0
+gTTS>=2.5.0
