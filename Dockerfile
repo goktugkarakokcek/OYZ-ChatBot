@@ -1,35 +1,50 @@
-# Hafif ve Python 3.11 destekli resmi taban imaj
+# 1. Aşama (Builder): En güncel llama-cpp-python paketini glibc + taşınabilir AVX2/FMA ile derle
+FROM python:3.11-slim AS builder
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential cmake ninja-build \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON" \
+    CMAKE_GENERATOR="Ninja"
+
+RUN pip wheel --no-cache-dir --wheel-dir=/wheels llama-cpp-python
+
+# 2. Aşama (Model): Gemma 3 4B GGUF modelini ayrı önbellekli katmanda indir
+FROM python:3.11-slim AS model
+
+RUN pip install --no-cache-dir huggingface_hub \
+    && python -c "from huggingface_hub import hf_hub_download; \
+        hf_hub_download( \
+            repo_id='unsloth/gemma-3-4b-it-GGUF', \
+            filename='gemma-3-4b-it-Q4_K_M.gguf', \
+            local_dir='/models' \
+        )"
+
+# 3. Aşama (Final): Hafif çalışma imajı (derleme araçları olmadan)
 FROM python:3.11-slim
 
-# Python çıktılarını anlık göster, .pyc üretme ve Hugging Face önbellek yolunu sabitle
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    HF_HOME=/app/hf_cache
+    MODEL_PATH=/app/models/gemma-3-4b-it-Q4_K_M.gguf
 
 WORKDIR /app
 
-# SpeechRecognition'ın Google STT için kullandığı FLAC aracını kur
+# FLAC (Google STT için) ve libgomp1 (llama.cpp OpenMP CPU paralelliği için) kur
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends flac \
+    && apt-get install -y --no-install-recommends flac libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Önce bağımlılık listesini kopyala (kod değiştiğinde Docker önbelleğini korumak için)
+# Önce bağımlılıkları ve derlenmiş llama-cpp-python wheel'ini kur
 COPY requirements.txt .
-
-# RAM ve disk dostu olması için PyTorch'u GPU'suz (CPU-only) sürümle kur, sonra diğer paketleri yükle
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+COPY --from=builder /wheels /wheels
+RUN pip install --no-cache-dir --no-index --find-links=/wheels llama-cpp-python \
+    && rm -rf /wheels \
     && pip install --no-cache-dir -r requirements.txt
 
-# Model ve tokenizer'ı build aşamasında indirip imajın içine paketle (konteyner açılışında tekrar indirmesin)
-RUN python -c "from transformers import AutoTokenizer, AutoModelForCausalLM; \
-    model_id = 'Qwen/Qwen2.5-0.5B-Instruct'; \
-    AutoTokenizer.from_pretrained(model_id); \
-    AutoModelForCausalLM.from_pretrained(model_id, low_cpu_mem_usage=True)"
-
-# Konteyner çalışırken Hugging Face'e tekrar istek atmadan doğrudan imaj içindeki önbelleği kullan
-ENV HF_HUB_OFFLINE=1
-
-# Uygulama kodunu imajın içine kopyala
+# İndirilen GGUF modelini, tema ayarlarını ve uygulama kodunu imaja ekle
+COPY --from=model /models/gemma-3-4b-it-Q4_K_M.gguf /app/models/gemma-3-4b-it-Q4_K_M.gguf
+COPY .streamlit .streamlit
 COPY app.py .
 
 # Streamlit varsayılan portu
