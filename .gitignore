@@ -1,0 +1,23 @@
+# Hassas dosyalar, anahtarlar ve raporlar
+*.pdf
+*.pem
+*.key
+.env
+.env.*
+demo_sesleri/
+
+# Python ve sanal ortam
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Model önbelleği, log ve işletim sistemi dosyaları
+hf_cache/
+.cache/
+*.gguf
+*.log
+.DS_Store
+Thumbs.db
